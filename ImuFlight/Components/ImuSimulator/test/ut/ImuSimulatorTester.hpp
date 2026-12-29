@@ -44,11 +44,19 @@ class ImuSimulatorTester final : public ImuSimulatorGTestBase {
     void testWriteThenRead();  // make sure the value we write to a box comes back
     void testWrongAddress();   // make sure another address except the one specified gets an error
     void testEmptyWrite();     // make sure that a 0-byte write is rejected as it is empty
+    void testMotion();         // make sure the motion we set is the same motion we read
+    void testAcceleration();   // make sure that updating acceleration to an awake chip updates the three accelerometer
+                               // output registers
+    void testNoise();          // make sure two readings in a row are never identical
+    void testAsleep();         // make sure a sleeping chip always returns 0
 
   private:
     // ----------------------------------------------------------------------
     // Helper functions
     // ----------------------------------------------------------------------
+
+    void wakeChip();
+    void readWords(U8 startReg, I16* words, U32 count);
 
     //! Connect ports
     void connectPorts();

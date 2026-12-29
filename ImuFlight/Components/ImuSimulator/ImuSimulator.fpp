@@ -14,6 +14,18 @@ module ImuFlight {
             severity activity high \
             format "Simulated chip ID set to {}"
 
+        guarded command SET_ROTATION(x: F32, y: F32, z: F32)
+
+        guarded command SET_ACCELERATION(x: F32, y: F32, z: F32)
+
+        event RotationSet(x: F32, y: F32, z: F32) \
+            severity activity high \
+            format "Simulated rotation set to {}, {}, {} deg/s"
+
+        event AccelerationSet(x: F32, y: F32, z: F32) \
+            severity activity high \
+            format "Simulated acceleration set to {}, {}, {} g"
+
         ##############################################################################
         #### Uncomment the following examples to start customizing your component ####
         ##############################################################################

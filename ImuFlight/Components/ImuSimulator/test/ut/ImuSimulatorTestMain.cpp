@@ -26,6 +26,26 @@ TEST(OffNominal, EmptyWrite) {
     tester.testEmptyWrite();
 }
 
+TEST(Nominal, Motion) {
+    ImuFlight::ImuSimulatorTester tester;
+    tester.testMotion();
+}
+
+TEST(Nominal, Acceleration) {
+    ImuFlight::ImuSimulatorTester tester;
+    tester.testAcceleration();
+}
+
+TEST(Nominal, Noise) {
+    ImuFlight::ImuSimulatorTester tester;
+    tester.testNoise();
+}
+
+TEST(Nominal, Asleep) {
+    ImuFlight::ImuSimulatorTester tester;
+    tester.testAsleep();
+}
+
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
