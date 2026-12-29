@@ -26,6 +26,27 @@ module ImuFlight {
             severity activity high \
             format "Simulated acceleration set to {}, {}, {} g"
 
+        guarded command SET_FAILURE_RATE(percent: U8)
+
+        guarded command FREEZE
+        guarded command RESTORE
+
+        event FailureRateSet(percent: U8) \
+            severity activity high \
+            format "Simulated read failure rate set to {} percent"
+
+        event FailureRateRejected(percent: U8) \
+            severity warning low \
+            format "Failure rate {} rejected, the maximum is 100 percent"
+
+        event SensorFrozen \
+            severity activity high \
+            format "Simulated sensor frozen"
+
+        event SensorRestored \
+            severity activity high \
+            format "Simulated sensor back to normal"
+
         ##############################################################################
         #### Uncomment the following examples to start customizing your component ####
         ##############################################################################

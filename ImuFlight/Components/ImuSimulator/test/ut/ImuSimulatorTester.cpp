@@ -150,4 +150,89 @@ void ImuSimulatorTester::testAsleep() {
     }
 }
 
+U32 ImuSimulatorTester::countFailedReads(U32 reads) {
+    U32 failed = 0;
+    for (U32 i = 0; i < reads; i++) {
+        U8 reg = 0x75;
+        U8 value = 0;
+        Fw::Buffer writeBuffer(&reg, 1);
+        Fw::Buffer readBuffer(&value, 1);
+        if (this->invoke_to_writeRead(0, 0x68, writeBuffer, readBuffer) == Drv::I2cStatus::I2C_READ_ERR) {
+            failed++;
+        }
+    }
+    return failed;
+}
+
+void ImuSimulatorTester::testFailureRate() {
+    ASSERT_EQ(this->countFailedReads(1000), 0);  // make sure we start with a 0% failure rate by default
+
+    this->sendCmd_SET_FAILURE_RATE(0, 0, 38);
+    ASSERT_EVENTS_FailureRateSet_SIZE(1);
+    ASSERT_EVENTS_FailureRateSet(0, 38);
+    const U32 failed = this->countFailedReads(1000);
+    ASSERT_NEAR(failed, 380, 50);  // confirm event fires with 38 and that 38 % of 1000 reads fail (380 ± 50)
+
+    this->sendCmd_SET_FAILURE_RATE(0, 0, 38);
+    ASSERT_EQ(this->countFailedReads(1000),
+              failed);  // confirm that calling SET_FAILURE_RATE resets the failure generator's seed, so we get the same
+                        // exact failure count this is repeatable contrairement a nextNoise where we want it to be NOT
+                        // repeatable
+
+    this->sendCmd_SET_FAILURE_RATE(0, 0, 100);
+    ASSERT_EQ(this->countFailedReads(1000), 1000);  // confirm that at 100% everything should fail
+}
+
+void ImuSimulatorTester::testFreeze() {
+    this->wakeChip();
+    I16 first[7] = {};
+    this->readWords(0x3B, first, 7);  // read values
+    this->sendCmd_FREEZE(0, 0);       // freeze
+    ASSERT_EVENTS_SensorFrozen_SIZE(1);
+    for (U32 i = 0; i < 20;
+         i++) {  // read values again 20 more times and make sure they stayed the same as before after the freeze
+        I16 current[7] = {};
+        this->readWords(0x3B, current, 7);
+        ASSERT_EQ(memcmp(first, current, sizeof(current)), 0);
+    }
+}
+
+void ImuSimulatorTester::testFailureRateLimit() {
+    this->sendCmd_SET_FAILURE_RATE(0, 0, 101);  // set a failure rate of 101% (out of bounds)
+    ASSERT_CMD_RESPONSE_SIZE(1);
+    ASSERT_CMD_RESPONSE(0, ImuSimulator::OPCODE_SET_FAILURE_RATE, 0,
+                        Fw::CmdResponse::VALIDATION_ERROR);  // make sure there is one command response and its an error
+    ASSERT_EVENTS_FailureRateRejected_SIZE(1);               // make sure there is one failureRateRejected event
+    ASSERT_EQ(this->countFailedReads(100),
+              0);  // check that 100 reads give 0 failures meaning that nothing changed after a rejected rate
+}
+
+void ImuSimulatorTester::testRestore() {
+    // break everything
+    this->wakeChip();
+    this->sendCmd_FREEZE(0, 0);
+    this->sendCmd_SET_FAILURE_RATE(0, 0, 100);
+    this->sendCmd_SET_CHIP_ID(0, 0, 0x12);
+
+    // restore
+    this->sendCmd_RESTORE(0, 0);
+    ASSERT_EVENTS_SensorRestored_SIZE(1);       // check for one SensorRestored event
+    ASSERT_EQ(this->countFailedReads(100), 0);  // check that 100 reads give 0  failures
+
+    // read 7 words twice and check that theyre different
+    I16 first[7] = {};
+    I16 second[7] = {};
+    this->readWords(0x3B, first, 7);
+    this->readWords(0x3B, second, 7);
+    ASSERT_NE(memcmp(first, second, sizeof(second)), 0);
+
+    // read box 0x75 and check that its 0x68
+    U8 reg = 0x75;
+    U8 value = 0;
+    Fw::Buffer writeBuffer(&reg, 1);
+    Fw::Buffer readBuffer(&value, 1);
+    ASSERT_EQ(this->invoke_to_writeRead(0, 0x68, writeBuffer, readBuffer), Drv::I2cStatus::I2C_OK);
+    ASSERT_EQ(value, 0x68);
+}
+
 }  // namespace ImuFlight

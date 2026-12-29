@@ -96,6 +96,20 @@ class ImuSimulator final : public ImuSimulatorComponentBase {
     F32 m_acceleration[AXIS_COUNT] = {0.0F, 0.0F, 1.0F};
     F32 m_rotation[AXIS_COUNT] = {0.0F, 0.0F, 0.0F};
     U32 m_noiseState = 1;
+
+    void SET_FAILURE_RATE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 percent) override;
+    void FREEZE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) override;
+    void RESTORE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) override;
+
+    bool shouldFailRead();
+    U32 nextRandom(U32& state);
+
+    static constexpr U32 FAILURE_SEED = 2026;
+    static constexpr U8 MAX_PERCENT = 100;
+
+    U32 m_failureState = FAILURE_SEED;
+    U8 m_failurePercent = 0;
+    bool m_frozen = false;
 };
 
 }  // namespace ImuFlight

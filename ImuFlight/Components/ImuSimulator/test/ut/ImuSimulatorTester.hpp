@@ -49,6 +49,10 @@ class ImuSimulatorTester final : public ImuSimulatorGTestBase {
                                // output registers
     void testNoise();          // make sure two readings in a row are never identical
     void testAsleep();         // make sure a sleeping chip always returns 0
+    void testFailureRate();    // make sure a failure rate is updated and changes how often I2C reads fail
+    void testFailureRateLimit();  // make sure the failure limit set cannot pass 100%
+    void testFreeze();            // make sure a frozen chip does not update values
+    void testRestore();           // make sure that restore restores everything back after a freeze or failed read
 
   private:
     // ----------------------------------------------------------------------
@@ -57,6 +61,7 @@ class ImuSimulatorTester final : public ImuSimulatorGTestBase {
 
     void wakeChip();
     void readWords(U8 startReg, I16* words, U32 count);
+    U32 countFailedReads(U32 reads);
 
     //! Connect ports
     void connectPorts();

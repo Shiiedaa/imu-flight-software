@@ -31,6 +31,11 @@ Drv::I2cStatus ImuSimulator::read_handler(FwIndexType portNum, U32 addr, Fw::Buf
         return Drv::I2cStatus::I2C_ADDRESS_ERR;
     }
 
+    // return error if we want the read to fail on purpose (for testing purposes)
+    if (this->shouldFailRead()) {
+        return Drv::I2cStatus::I2C_READ_ERR;
+    }
+
     // check to make sure m_registerPointer is pointing inside the measurement register range
     if ((this->m_registerPointer >= ACCEL_START_REG) && (this->m_registerPointer <= MEASUREMENT_END_REG)) {
         this->updateMeasurements();
@@ -113,10 +118,49 @@ void ImuSimulator::SET_ACCELERATION_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, 
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
 
+// reject the new failure rate if above 100% or set it if its accepted
+void ImuSimulator::SET_FAILURE_RATE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U8 percent) {
+    if (percent > MAX_PERCENT) {
+        this->log_WARNING_LO_FailureRateRejected(percent);
+        this->cmdResponse_out(opCode, cmdSeq,
+                              Fw::CmdResponse::VALIDATION_ERROR);  // command says no and nothing changes
+        return;
+    }
+
+    this->m_failurePercent = percent;
+    this->m_failureState = FAILURE_SEED;
+    this->log_ACTIVITY_HI_FailureRateSet(percent);
+    this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
+}
+
+// turn on artificial frozen sensor
+void ImuSimulator::FREEZE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
+    this->m_frozen = true;
+    this->log_ACTIVITY_HI_SensorFrozen();
+    this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
+}
+
+// restore everything
+void ImuSimulator::RESTORE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
+    this->m_frozen = false;
+    this->m_failurePercent = 0;
+    this->m_registers[WHO_AM_I_REG] = DEFAULT_CHIP_ID;  // m_registers[ which box ] = what goes in it
+    this->log_ACTIVITY_HI_SensorRestored();
+    this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
+}
+
+//--------------------------------------------------------------------------------------------------------------------------------
+
+U32 ImuSimulator::nextRandom(U32& state) {
+    state = state * 1664525U + 1013904223U;
+    return state >> 16;
+}
+
 // check to make sure its awake, then loop through each axis (x,y,z) and convert each physical reading to raw counts
 // and write each 16-bit result into its pair of 8-bit register box
 void ImuSimulator::updateMeasurements() {
-    if ((this->m_registers[POWER_REG] & SLEEP_BIT) != 0) {
+    if (this->m_frozen || ((this->m_registers[POWER_REG] & SLEEP_BIT) !=
+                           0)) {  // a frozen sensor and a sleeping sensor should stop updating
         return;
     }
     for (U32 axis = 0; axis < AXIS_COUNT; axis++) {
@@ -132,17 +176,26 @@ I16 ImuSimulator::toCounts(F32 value, F32 countsPerUnit) {
     return static_cast<I16>(std::min(std::max(-32768.0F, counts), 32767.0F));  // clamped to I16 range
 }
 
-// generates repeatable pseudo-random integer to simulate tiny sensor noise using linear congruential generator (LCG)
+// generates repeatable pseudo-random integer to simulate tiny sensor noise
 I32 ImuSimulator::nextNoise() {
-    this->m_noiseState = this->m_noiseState * 1664525U + 1013904223U;
     const U32 range = static_cast<U32>(2 * NOISE_COUNTS + 1);
-    return static_cast<I32>((this->m_noiseState >> 16) % range) - NOISE_COUNTS;
+    return static_cast<I32>(this->nextRandom(this->m_noiseState) % range) - NOISE_COUNTS;
 }
 
 void ImuSimulator::storeWord(U8 reg, I16 value) {
     const U16 bits = static_cast<U16>(value);
     this->m_registers[reg] = static_cast<U8>(bits >> 8);        // high order bits
     this->m_registers[reg + 1] = static_cast<U8>(bits & 0xFF);  // low order bits
+}
+
+bool ImuSimulator::shouldFailRead() {
+    U32 number = (nextRandom(this->m_failureState) % 100);
+
+    if (number >= this->m_failurePercent) {
+        return false;
+    }
+
+    return true;
 }
 
 }  // namespace ImuFlight

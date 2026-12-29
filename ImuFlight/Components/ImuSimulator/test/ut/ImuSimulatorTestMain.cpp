@@ -46,6 +46,26 @@ TEST(Nominal, Asleep) {
     tester.testAsleep();
 }
 
+TEST(OffNominal, FailureRate) {
+    ImuFlight::ImuSimulatorTester tester;
+    tester.testFailureRate();
+}
+
+TEST(OffNominal, FailureRateLimit) {
+    ImuFlight::ImuSimulatorTester tester;
+    tester.testFailureRateLimit();
+}
+
+TEST(OffNominal, Freeze) {
+    ImuFlight::ImuSimulatorTester tester;
+    tester.testFreeze();
+}
+
+TEST(Offnominal, Restore) {
+    ImuFlight::ImuSimulatorTester tester;
+    tester.testRestore();
+}
+
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
