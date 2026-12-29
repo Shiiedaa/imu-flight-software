@@ -1,0 +1,60 @@
+module ImuFlight {
+
+    enum ImuState {
+        OFF
+        SETUP
+        CALIBRATING
+        RUNNING
+        FAULT
+    }
+
+    struct Vector3 {
+        x: F32
+        y: F32
+        z: F32
+    }
+
+    active component ImuManager {
+
+        async input port run: Svc.Sched drop
+
+        output port i2cWrite: Drv.I2c
+
+        output port i2cWriteRead: Drv.I2cWriteRead
+
+        async command START
+
+        async command STOP
+
+        event StateChanged(newState: ImuState) \
+            severity activity high \
+            format "IMU state changed to {}"
+
+        event SetupFailed(status: Drv.I2cStatus) \
+            severity warning high \
+            format "IMU setup failed with I2C status {}"
+
+        event WrongChipId(chipId: U8) \
+            severity warning high \
+            format "Wrong chip ID {x}, expected 0x68"
+
+        telemetry CurrentState: ImuState
+
+        telemetry Rotation: Vector3
+
+        telemetry Acceleration: Vector3
+
+        time get port timeCaller
+
+        import Fw.Command
+
+        import Fw.Event
+
+        import Fw.Channel
+
+        param get port prmGetOut
+
+        param set port prmSetOut
+
+    }
+}
