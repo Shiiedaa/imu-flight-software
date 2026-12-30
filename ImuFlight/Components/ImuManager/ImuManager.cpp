@@ -49,7 +49,7 @@ void ImuManager::START_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
 
 void ImuManager::STOP_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
     if (this->m_state != ImuState::OFF) {
-        this->writeRegister(POWER_REG, SLEEP_VALUE);
+        this->writeRegister(POWER_REG, SLEEP_VALUE);  // put the IMU to sleep
         this->changeState(ImuState::OFF);
     }
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
