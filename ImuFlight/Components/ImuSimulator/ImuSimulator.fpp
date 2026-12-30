@@ -12,7 +12,7 @@ module ImuFlight {
 
         event ChipIdSet(chipId: U8) \
             severity activity high \
-            format "Simulated chip ID set to {}"
+            format "Simulated chip ID set to 0x{x}"
 
         guarded command SET_ROTATION(x: F32, y: F32, z: F32)
 

@@ -36,7 +36,7 @@ module ImuFlight {
 
         event WrongChipId(chipId: U8) \
             severity warning high \
-            format "Wrong chip ID {x}, expected 0x68"
+            format "Wrong chip ID 0x{x}, expected 0x68"
 
         telemetry CurrentState: ImuState
 
