@@ -23,14 +23,14 @@ register_fprime_library(
 #       MyPackage_MyOtherModule
 )
 
-### Unit Tests ###
-# register_fprime_ut(
-#     AUTOCODER_INPUTS
-#         "${CMAKE_CURRENT_LIST_DIR}/ImuManager.fpp"
-#     SOURCES
-#         "${CMAKE_CURRENT_LIST_DIR}/test/ut/ImuManagerTestMain.cpp"
-#         "${CMAKE_CURRENT_LIST_DIR}/test/ut/ImuManagerTester.cpp"
-#     DEPENDS
-#         STest # For rules-based testing
-#     UT_AUTO_HELPERS
-# )
+## Unit Tests ###
+register_fprime_ut(
+    AUTOCODER_INPUTS
+        "${CMAKE_CURRENT_LIST_DIR}/ImuManager.fpp"
+    SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/ImuManagerTestMain.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/test/ut/ImuManagerTester.cpp"
+    DEPENDS
+        STest # For rules-based testing
+    UT_AUTO_HELPERS
+)
