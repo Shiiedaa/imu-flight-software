@@ -19,7 +19,7 @@ class ImuManagerTester final : public ImuManagerGTestBase {
     // ----------------------------------------------------------------------
 
     // Maximum size of histories storing events, telemetry, and port outputs
-    static const FwSizeType MAX_HISTORY_SIZE = 10;
+    static const FwSizeType MAX_HISTORY_SIZE = 200;
 
     // Instance ID supplied to the component instance under test
     static const FwEnumStoreType TEST_INSTANCE_ID = 0;
@@ -43,12 +43,17 @@ class ImuManagerTester final : public ImuManagerGTestBase {
     // Tests
     // ----------------------------------------------------------------------
 
-    void testStartAndMeasure();
-    void testStop();
-    void testCommandsAlwaysAnswer();
-    void testWrongChipId();
-    void testSetupReadFails();
-    void testFailedReadKeepsOldData();
+    void testStartAndMeasure();         // make sure START wakes the chip and the readings are converted correctly
+    void testStop();                    // make sure STOP goes to OFF, puts the chip to sleep and stops measuring
+    void testCommandsAlwaysAnswer();    // make sure every START and STOP gets a response, even when it changes nothing
+    void testWrongChipId();             // make sure a wrong chip ID goes to FAULT and the chip is never woken
+    void testSetupReadFails();          // make sure a failed read during SETUP goes to FAULT
+    void testFailedReadKeepsOldData();  // make sure a failed read does not send new rotation or acceleration
+    void testFiveFailedReads();         // make sure each failed read gives a warning and the 5th in a row goes to FAULT
+    void testGoodReadResetsRow();       // make sure one good read resets the count of failures in a row
+    void testTooManyFailedReads();      // make sure the 11th failure in the last 50 reads goes to FAULT
+    void testOldFailuresForgotten();    // make sure failures older than the last 50 reads are not counted
+    void testRestartClearsFailures();   // make sure STOP then START clears both failure counts
 
   private:
     // ----------------------------------------------------------------------
@@ -62,6 +67,7 @@ class ImuManagerTester final : public ImuManagerGTestBase {
                                              Fw::Buffer& readBuffer) override;
 
     void tick();
+    void readOnce(bool failed);
     void start();
 
     U8 m_registers[128] = {};

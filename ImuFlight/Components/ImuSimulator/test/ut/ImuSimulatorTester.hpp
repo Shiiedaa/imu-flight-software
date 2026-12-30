@@ -52,7 +52,7 @@ class ImuSimulatorTester final : public ImuSimulatorGTestBase {
     void testFailureRate();    // make sure a failure rate is updated and changes how often I2C reads fail
     void testFailureRateLimit();  // make sure the failure limit set cannot pass 100%
     void testFreeze();            // make sure a frozen chip does not update values
-    void testRestore();           // make sure that restore restores everything back after a freeze or failed read
+    void testRestore();           // make sure that restore clears the freeze, the failure rate and the wrong chip ID
 
   private:
     // ----------------------------------------------------------------------

@@ -155,4 +155,112 @@ void ImuManagerTester::testFailedReadKeepsOldData() {
     ASSERT_TLM_Acceleration_SIZE(1);
 }
 
+// set a reading to failed (true or false), this once and set it back to false (meaning didnt fail)
+void ImuManagerTester::readOnce(bool failed) {
+    this->m_failReads = failed;
+    this->tick();
+    this->m_failReads = false;
+}
+
+void ImuManagerTester::testFiveFailedReads() {
+    // go through 5 readings and make 4 of them fail, check to make sure we emit 4 readFiled events but not sensorFault
+    // event because its less than 5
+    this->start();
+    for (U32 i = 0; i < 4; i++) {
+        this->readOnce(true);
+    }
+    ASSERT_EVENTS_ReadFailed_SIZE(4);
+    ASSERT_EVENTS_SensorFault_SIZE(0);
+
+    // read a 5th failedRead , this one should cause a sensorFault because its 5 bad reads in a row
+    this->readOnce(true);
+    ASSERT_EVENTS_ReadFailed_SIZE(5);
+    ASSERT_EVENTS_SensorFault_SIZE(1);
+    ASSERT_EVENTS_SensorFault(0, FaultReason::FAILED_IN_A_ROW);
+    ASSERT_EVENTS_StateChanged(2, ImuState::FAULT);
+
+    // read again, we are now in FAULT so it should stay the same and wont update because it wont read
+    this->readOnce(true);
+    ASSERT_EVENTS_ReadFailed_SIZE(5);
+    ASSERT_EVENTS_SensorFault_SIZE(1);
+}
+
+void ImuManagerTester::testTooManyFailedReads() {
+    // make a read fail on purpose if its divisible by 2 to get alternating failed readings, check to make sure we got
+    // 10 ReadFailed events but not sensor fault
+    this->start();
+    for (U32 i = 0; i < 20; i++) {
+        this->readOnce(i % 2 == 0);
+    }
+    ASSERT_EVENTS_ReadFailed_SIZE(10);
+    ASSERT_EVENTS_SensorFault_SIZE(0);
+
+    // the 11th bad reading emits a sensorFault event and causes the system to go into FAULT STATE
+    this->readOnce(true);
+    ASSERT_EVENTS_SensorFault_SIZE(1);
+    ASSERT_EVENTS_SensorFault(0, FaultReason::TOO_MANY_FAILED);
+    ASSERT_EVENTS_StateChanged(2, ImuState::FAULT);
+}
+
+// get 4 failed reads, 1 good read then 4 more failed reads, there shouln't be a sensorFault because they are not 5 in a
+// row
+void ImuManagerTester::testGoodReadResetsRow() {
+    this->start();
+    for (U32 i = 0; i < 4; i++) {
+        this->readOnce(true);
+    }
+
+    this->readOnce(false);
+
+    for (U32 j = 0; j < 4; j++) {
+        this->readOnce(true);
+    }
+
+    ASSERT_EVENTS_ReadFailed_SIZE(8);
+    ASSERT_EVENTS_SensorFault_SIZE(0);
+}
+
+void ImuManagerTester::testOldFailuresForgotten() {
+    // 20 alternating reads
+    this->start();
+    for (U32 i = 0; i < 20; i++) {
+        this->readOnce(i % 2 == 0);
+    }
+
+    // 50 good reads
+    for (U32 j = 0; j < 50; j++) {
+        this->readOnce(false);
+    }
+
+    for (U32 k = 0; k < 20; k++) {
+        this->readOnce(k % 2 == 0);
+    }
+
+    ASSERT_EVENTS_ReadFailed_SIZE(20);
+    ASSERT_EVENTS_SensorFault_SIZE(0);
+}
+
+// get 4 failed readings, dispatch (it should reset), then 4 more failed readings. we expect to see no sensorFault
+// because STOP then START resets the count
+void ImuManagerTester::testRestartClearsFailures() {
+    this->start();
+    for (U32 i = 0; i < 6; i++) {
+        this->readOnce(i % 2 == 0);
+    }
+
+    for (U32 j = 0; j < 4; j++) {
+        this->readOnce(true);
+    }
+
+    this->sendCmd_STOP(0, 0);
+    this->component.doDispatch();
+
+    this->start();
+    for (U32 k = 0; k < 4; k++) {
+        this->readOnce(true);
+    }
+
+    ASSERT_EVENTS_SensorFault_SIZE(0);
+}
+
 }  // namespace ImuFlight

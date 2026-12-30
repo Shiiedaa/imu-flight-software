@@ -8,6 +8,11 @@ module ImuFlight {
         FAULT
     }
 
+    enum FaultReason {
+        FAILED_IN_A_ROW
+        TOO_MANY_FAILED
+    }
+
     struct Vector3 {
         x: F32
         y: F32
@@ -37,6 +42,14 @@ module ImuFlight {
         event WrongChipId(chipId: U8) \
             severity warning high \
             format "Wrong chip ID 0x{x}, expected 0x68"
+
+        event ReadFailed(status: Drv.I2cStatus) \
+            severity warning low \
+            format "IMU read failed with I2C status {}"
+
+        event SensorFault(reason: FaultReason) \
+            severity warning high \
+            format "IMU sensor fault: {}"
 
         telemetry CurrentState: ImuState
 

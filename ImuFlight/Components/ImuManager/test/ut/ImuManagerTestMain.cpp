@@ -36,6 +36,31 @@ TEST(OffNominal, FailedReadKeepsOldData) {
     tester.testFailedReadKeepsOldData();
 }
 
+TEST(OffNominal, FiveFailedReads) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testFiveFailedReads();
+}
+
+TEST(OffNominal, GoodReadResetsRow) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testGoodReadResetsRow();
+}
+
+TEST(OffNominal, TooManyFailedReads) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testTooManyFailedReads();
+}
+
+TEST(OffNominal, OldFailuresForgotten) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testOldFailuresForgotten();
+}
+
+TEST(OffNominal, RestartClearsFailures) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testRestartClearsFailures();
+}
+
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();

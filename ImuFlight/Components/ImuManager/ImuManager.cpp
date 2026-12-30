@@ -95,6 +95,7 @@ void ImuManager::setUpSensor() {
         this->changeState(ImuState::FAULT);
         return;
     }
+    this->clearFailures();
     this->changeState(ImuState::RUNNING);
 }
 
@@ -103,6 +104,7 @@ void ImuManager::readSensor() {
     U8 bytes[MEASUREMENT_SIZE] = {};
     // If status is OK, convert raw bytes and write acceleration and rotation telemetry (no-op on error)
     const Drv::I2cStatus status = this->readRegisters(MEASUREMENT_START_REG, bytes, MEASUREMENT_SIZE);
+    this->recordRead(status);
     if (status != Drv::I2cStatus::I2C_OK) {
         return;
     }
@@ -118,6 +120,40 @@ Vector3 ImuManager::toVector(const U8* bytes, F32 countsPerUnit) {
         values[axis] = static_cast<F32>(counts) / countsPerUnit;
     }
     return Vector3(values[0], values[1], values[2]);
+}
+
+// call this to emit a warning and enter FAULT state (needs a reason)
+void ImuManager::enterFault(FaultReason::T reason) {
+    this->log_WARNING_HI_SensorFault(reason);
+    this->changeState(ImuState::FAULT);
+}
+
+void ImuManager::clearFailures() {
+    this->m_failedInARow = 0;
+    this->m_recentFailures.reset();
+}
+
+//
+void ImuManager::recordRead(Drv::I2cStatus status) {
+    const bool failed = (status != Drv::I2cStatus::I2C_OK);
+
+    this->m_recentFailures <<= 1;
+    this->m_recentFailures[0] = failed;
+
+    if (!failed) {
+        this->m_failedInARow = 0;
+        return;
+    }
+
+    this->m_failedInARow++;
+    this->log_WARNING_LO_ReadFailed(status);  // send a warning after every failed read
+
+    if (this->m_failedInARow >= MAX_FAILED_IN_A_ROW) {
+        this->enterFault(FaultReason::FAILED_IN_A_ROW);
+
+    } else if (this->m_recentFailures.count() > MAX_FAILED_IN_WINDOW) {
+        this->enterFault(FaultReason::TOO_MANY_FAILED);
+    }
 }
 
 }  // namespace ImuFlight

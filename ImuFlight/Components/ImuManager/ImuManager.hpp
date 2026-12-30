@@ -7,6 +7,7 @@
 #ifndef ImuFlight_ImuManager_HPP
 #define ImuFlight_ImuManager_HPP
 
+#include <bitset>
 #include "ImuFlight/Components/ImuManager/ImuManagerComponentAc.hpp"
 
 namespace ImuFlight {
@@ -52,6 +53,10 @@ class ImuManager final : public ImuManagerComponentBase {
     void changeState(ImuState::T newState);
     void setUpSensor();
     void readSensor();
+    void recordRead(Drv::I2cStatus status);
+    void enterFault(FaultReason::T reason);
+    void clearFailures();
+
     Drv::I2cStatus writeRegister(U8 reg, U8 value);
     Drv::I2cStatus readRegisters(U8 startReg, U8* bytes, U32 count);
     static Vector3 toVector(const U8* bytes, F32 countsPerUnit);
@@ -67,7 +72,12 @@ class ImuManager final : public ImuManagerComponentBase {
     static constexpr U32 GYRO_OFFSET = 8;
     static constexpr F32 COUNTS_PER_G = 16384.0F;
     static constexpr F32 COUNTS_PER_DEG_S = 131.0F;
+    static constexpr U32 READ_WINDOW = 50;
+    static constexpr U32 MAX_FAILED_IN_WINDOW = 10;
+    static constexpr U32 MAX_FAILED_IN_A_ROW = 5;
 
+    U32 m_failedInARow = 0;
+    std::bitset<READ_WINDOW> m_recentFailures;  // row of 50 bits to read the last 50 readings of the sensor
     ImuState::T m_state = ImuState::OFF;
 };
 
