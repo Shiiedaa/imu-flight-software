@@ -32,6 +32,7 @@
 | IMU-014 | On first start, average 50 samples to find the gyro offset, and start again if any axis changed by more than 5 deg/s | SYS-001 | Unit test |
 | IMU-015 | Reuse the saved gyro offset after a fault | SYS-004 | Unit test |
 | IMU-016 | Wake the chip and apply the range parameters during SETUP | SYS-001, SYS-002 | Unit test |
+| IMU-017 | Put the chip to sleep when a STOP command is received | SYS-002 | Unit test |
 
 A failed read is one where the I2C driver returns any status except I2C_OK.
 
@@ -66,3 +67,14 @@ A failed read is one where the I2C driver returns any status except I2C_OK.
  STOP returns to OFF from any state.
  A failure in SETUP or CALIBRATING also goes to FAULT.
 ```
+
+
+## Imu Manager
+                 ┌───────────── ImuManager ─────────────┐
+ tick ─────────► │ run                         i2cWrite │ ──► ImuSimulator
+ START, STOP ──► │ commands                i2cWriteRead │ ──► (later: the real driver)
+                 │                                      │
+                 │ StateChanged, SetupFailed,           │ ──► events
+                 │ WrongChipId                          │
+                 │ CurrentState, Rotation, Acceleration │ ──► telemetry
+                 └──────────────────────────────────────┘

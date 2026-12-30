@@ -12,30 +12,112 @@ namespace ImuFlight {
 // Component construction and destruction
 // ----------------------------------------------------------------------
 
-ImuManager ::ImuManager(const char* const compName) : ImuManagerComponentBase(compName) {}
+ImuManager::ImuManager(const char* const compName) : ImuManagerComponentBase(compName) {}
 
-ImuManager ::~ImuManager() {}
+ImuManager::~ImuManager() {}
 
 // ----------------------------------------------------------------------
 // Handler implementations for typed input ports
 // ----------------------------------------------------------------------
 
-void ImuManager ::run_handler(FwIndexType portNum, U32 context) {
-    // TODO
+void ImuManager::run_handler(FwIndexType portNum, U32 context) {
+    switch (this->m_state) {
+        case ImuState::SETUP:
+            setUpSensor();
+            break;
+
+        case ImuState::RUNNING:
+            readSensor();
+            break;
+
+        default:
+            break;
+    }
+    this->tlmWrite_CurrentState(this->m_state);  // update telemetry to show new state
 }
 
 // ----------------------------------------------------------------------
 // Handler implementations for commands
 // ----------------------------------------------------------------------
 
-void ImuManager ::START_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
-    // TODO
+void ImuManager::START_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
+    if (this->m_state == ImuState::OFF) {
+        this->changeState(ImuState::SETUP);
+    }
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
 }
 
-void ImuManager ::STOP_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
-    // TODO
+void ImuManager::STOP_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
+    if (this->m_state != ImuState::OFF) {
+        this->writeRegister(POWER_REG, SLEEP_VALUE);
+        this->changeState(ImuState::OFF);
+    }
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::OK);
+}
+
+// change state and emit an event log | ALWAYS change state through this function so ground never misses a change
+void ImuManager::changeState(ImuState::T newState) {
+    this->m_state = newState;
+    this->log_ACTIVITY_HI_StateChanged(newState);
+}
+
+// did this in the simulator too but now from the other side
+Drv::I2cStatus ImuManager::writeRegister(U8 reg, U8 value) {
+    U8 message[] = {reg, value};
+    Fw::Buffer writeBuffer(message, sizeof(message));
+    return this->i2cWrite_out(0, DEVICE_ADDRESS, writeBuffer);
+}
+
+// did this in the simulator too but now from the other side
+Drv::I2cStatus ImuManager::readRegisters(U8 startReg, U8* bytes, U32 count) {
+    Fw::Buffer writeBuffer(&startReg, 1);
+    Fw::Buffer readBuffer(bytes, count);
+    return this->i2cWriteRead_out(0, DEVICE_ADDRESS, writeBuffer, readBuffer);
+}
+
+// SETUP STATE
+void ImuManager::setUpSensor() {
+    U8 chipId = 0;
+
+    // go to FAULT state if the chipId is wrong
+    Drv::I2cStatus status = this->readRegisters(WHO_AM_I_REG, &chipId, 1);
+    if ((status == Drv::I2cStatus::I2C_OK) && (chipId != EXPECTED_CHIP_ID)) {
+        this->log_WARNING_HI_WrongChipId(chipId);
+        this->changeState(ImuState::FAULT);
+        return;
+    }
+    // overwrite status with the wake write status, if it failed we go back to FAULT if not we go to RUNNING state
+    if (status == Drv::I2cStatus::I2C_OK) {
+        status = this->writeRegister(POWER_REG, WAKE_VALUE);
+    }
+    if (status != Drv::I2cStatus::I2C_OK) {
+        this->log_WARNING_HI_SetupFailed(status);
+        this->changeState(ImuState::FAULT);
+        return;
+    }
+    this->changeState(ImuState::RUNNING);
+}
+
+// RUNNING STATE
+void ImuManager::readSensor() {
+    U8 bytes[MEASUREMENT_SIZE] = {};
+    // If status is OK, convert raw bytes and write acceleration and rotation telemetry (no-op on error)
+    const Drv::I2cStatus status = this->readRegisters(MEASUREMENT_START_REG, bytes, MEASUREMENT_SIZE);
+    if (status != Drv::I2cStatus::I2C_OK) {
+        return;
+    }
+    this->tlmWrite_Acceleration(toVector(&bytes[0], COUNTS_PER_G));
+    this->tlmWrite_Rotation(toVector(&bytes[GYRO_OFFSET], COUNTS_PER_DEG_S));
+}
+
+// convert 6 raw bytes in memory into 3 axis vector3 of floats
+Vector3 ImuManager::toVector(const U8* bytes, F32 countsPerUnit) {
+    F32 values[3] = {};
+    for (U32 axis = 0; axis < 3; axis++) {
+        const I16 counts = static_cast<I16>((bytes[2 * axis] << 8) | bytes[2 * axis + 1]);
+        values[axis] = static_cast<F32>(counts) / countsPerUnit;
+    }
+    return Vector3(values[0], values[1], values[2]);
 }
 
 }  // namespace ImuFlight

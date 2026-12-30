@@ -48,6 +48,27 @@ class ImuManager final : public ImuManagerComponentBase {
     void STOP_cmdHandler(FwOpcodeType opCode,  //!< The opcode
                          U32 cmdSeq            //!< The command sequence number
                          ) override;
+
+    void changeState(ImuState::T newState);
+    void setUpSensor();
+    void readSensor();
+    Drv::I2cStatus writeRegister(U8 reg, U8 value);
+    Drv::I2cStatus readRegisters(U8 startReg, U8* bytes, U32 count);
+    static Vector3 toVector(const U8* bytes, F32 countsPerUnit);
+
+    static constexpr U32 DEVICE_ADDRESS = 0x68;
+    static constexpr U8 WHO_AM_I_REG = 0x75;
+    static constexpr U8 EXPECTED_CHIP_ID = 0x68;
+    static constexpr U8 POWER_REG = 0x6B;
+    static constexpr U8 WAKE_VALUE = 0x00;
+    static constexpr U8 SLEEP_VALUE = 0x40;
+    static constexpr U8 MEASUREMENT_START_REG = 0x3B;
+    static constexpr U32 MEASUREMENT_SIZE = 14;
+    static constexpr U32 GYRO_OFFSET = 8;
+    static constexpr F32 COUNTS_PER_G = 16384.0F;
+    static constexpr F32 COUNTS_PER_DEG_S = 131.0F;
+
+    ImuState::T m_state = ImuState::OFF;
 };
 
 }  // namespace ImuFlight
