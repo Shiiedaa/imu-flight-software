@@ -5,6 +5,7 @@
 // ======================================================================
 
 #include "ImuFlight/Components/ImuManager/ImuManager.hpp"
+#include <cstring>
 
 namespace ImuFlight {
 
@@ -70,9 +71,6 @@ void ImuManager::changeState(ImuState::T newState) {
 
     } else if (newState == ImuState::OFF) {
         this->m_recovering = false;
-
-    } else if ((newState == ImuState::RUNNING) && this->m_recovering) {
-        this->log_ACTIVITY_HI_SensorRecovered();
     }
 }
 
@@ -122,6 +120,14 @@ void ImuManager::readSensor() {
     this->recordRead(status);
     if (status != Drv::I2cStatus::I2C_OK) {
         return;
+    }
+    if (this->isFrozen(bytes)) {
+        this->enterFault(FaultReason::FROZEN);
+        return;
+    }
+    if (this->m_recovering) {
+        this->m_recovering = false;
+        this->log_ACTIVITY_HI_SensorRecovered();
     }
     this->tlmWrite_Acceleration(toVector(&bytes[0], COUNTS_PER_G));
     this->tlmWrite_Rotation(toVector(&bytes[GYRO_OFFSET], COUNTS_PER_DEG_S));
@@ -178,6 +184,19 @@ void ImuManager::retrySetup() {
         this->changeState(ImuState::SETUP);
         this->setUpSensor();
     }
+}
+
+bool ImuManager::isFrozen(const U8* samples) {
+    // if the last sample and the current sample are the same, increment identicalSamples
+    if (std::memcmp(samples, this->m_lastSample, sizeof(this->m_lastSample)) == 0) {
+        this->m_identicalSamples++;
+    } else {
+        std::memcpy(this->m_lastSample, samples,
+                    sizeof(this->m_lastSample));  // otherwise make this the first identical sample
+        this->m_identicalSamples = 1;
+    }
+
+    return this->m_identicalSamples >= MAX_IDENTICAL_SAMPLES;
 }
 
 }  // namespace ImuFlight

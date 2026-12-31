@@ -11,6 +11,7 @@ module ImuFlight {
     enum FaultReason {
         FAILED_IN_A_ROW
         TOO_MANY_FAILED
+        FROZEN
     }
 
     struct Vector3 {

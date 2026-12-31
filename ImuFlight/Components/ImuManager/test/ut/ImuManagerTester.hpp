@@ -57,6 +57,8 @@ class ImuManagerTester final : public ImuManagerGTestBase {
     void testRetriesEverySecond();      // make sure FAULT retries the setup every 10 ticks, not earlier or later
     void testRecoversFromFault();       // make sure a repaired sensor is woken and goes back to RUNNING by itself
     void testStopEndsRetries();         // make sure STOP during a FAULT ends the retries
+    void testFrozenSensor();            // make sure 20 identical samples in a row go to FAULT
+    void testStillFrozenAfterRetry();   // make sure a sensor that is still frozen is never reported as recovered
 
   private:
     // ----------------------------------------------------------------------
@@ -77,6 +79,7 @@ class ImuManagerTester final : public ImuManagerGTestBase {
 
     U8 m_registers[128] = {};
     bool m_failReads = false;
+    bool m_frozen = false;
 
     //! Connect ports
     void connectPorts();

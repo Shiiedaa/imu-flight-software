@@ -76,6 +76,16 @@ TEST(OffNominal, StopEndsRetries) {
     tester.testStopEndsRetries();
 }
 
+TEST(OffNominal, FrozenSensor) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testFrozenSensor();
+}
+
+TEST(OffNominal, StillFrozenAfterRetry) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testStillFrozenAfterRetry();
+}
+
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();

@@ -43,6 +43,9 @@ Drv::I2cStatus ImuManagerTester::from_i2cWriteRead_handler(FwIndexType portNum,
     if (this->m_failReads) {
         return Drv::I2cStatus::I2C_READ_ERR;
     }
+    if (!this->m_frozen) {
+        this->m_registers[0x42]++;
+    }
     const U8 startReg = writeBuffer.getData()[0];
     for (FwSizeType i = 0; i < readBuffer.getSize(); i++) {
         readBuffer.getData()[i] = this->m_registers[startReg + i];
@@ -317,10 +320,11 @@ void ImuManagerTester::testRecoversFromFault() {
     ASSERT_EVENTS_StateChanged_SIZE(2);  // after we repair the sensor we should see 2 state changes : SETUP and RUNNING
     ASSERT_EVENTS_StateChanged(0, ImuState::SETUP);
     ASSERT_EVENTS_StateChanged(1, ImuState::RUNNING);
-    ASSERT_EVENTS_SensorRecovered_SIZE(1);
+    ASSERT_EVENTS_SensorRecovered_SIZE(0);
 
     ASSERT_EQ(this->m_registers[0x6B], 0x00);
     this->ticks(1);
+    ASSERT_EVENTS_SensorRecovered_SIZE(1);
     ASSERT_TLM_Rotation_SIZE(1);
 }
 
@@ -338,6 +342,48 @@ void ImuManagerTester::testStopEndsRetries() {
 
     ASSERT_EVENTS_StateChanged(2, ImuState::RUNNING);
     ASSERT_EVENTS_SensorRecovered_SIZE(0);
+}
+
+void ImuManagerTester::testFrozenSensor() {
+    this->start();
+    this->ticks(30);
+    ASSERT_EVENTS_SensorFault_SIZE(0);
+
+    // before 19 ticks there shouldnt be a sensor fault. 19 because the last good sample before the freeze is identical
+    // too so it counts as number 1
+    this->m_frozen = true;
+    this->ticks(18);
+    ASSERT_EVENTS_SensorFault_SIZE(0);
+
+    this->tick();
+    ASSERT_EVENTS_SensorFault_SIZE(1);
+    ASSERT_EVENTS_SensorFault(0, FaultReason::FROZEN);
+    ASSERT_EVENTS_StateChanged(2, ImuState::FAULT);
+}
+
+void ImuManagerTester::testStillFrozenAfterRetry() {
+    this->start();
+    this->ticks(1);
+
+    this->m_frozen = true;
+    this->ticks(19);
+    ASSERT_EVENTS_SensorFault_SIZE(1);  // expect 1 sensorFault after 19 ticks of frozen sensor
+
+    this->clearHistory();
+    this->ticks(11);
+    ASSERT_EVENTS_SensorFault_SIZE(1);
+    ASSERT_EVENTS_SensorFault(0, FaultReason::FROZEN);
+    ASSERT_EVENTS_SensorRecovered_SIZE(0);
+    ASSERT_TLM_Rotation_SIZE(0);  // rotation size of 0 meaning no old data got out
+
+    this->m_frozen = false;
+    this->ticks(11);
+    ASSERT_EVENTS_SensorRecovered_SIZE(1);
+    ASSERT_TLM_Rotation_SIZE(1);
+
+    this->ticks(1);
+    ASSERT_EVENTS_SensorRecovered_SIZE(1);  // make sure recovered is sent only once, not with every sample
+    ASSERT_TLM_Rotation_SIZE(2);
 }
 
 }  // namespace ImuFlight
