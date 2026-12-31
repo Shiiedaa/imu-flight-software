@@ -30,6 +30,10 @@ void ImuManager::run_handler(FwIndexType portNum, U32 context) {
             readSensor();
             break;
 
+        case ImuState::FAULT:
+            retrySetup();
+            break;
+
         default:
             break;
     }
@@ -59,6 +63,17 @@ void ImuManager::STOP_cmdHandler(FwOpcodeType opCode, U32 cmdSeq) {
 void ImuManager::changeState(ImuState::T newState) {
     this->m_state = newState;
     this->log_ACTIVITY_HI_StateChanged(newState);
+
+    if (newState == ImuState::FAULT) {
+        this->m_ticksInFault = 0;
+        this->m_recovering = true;
+
+    } else if (newState == ImuState::OFF) {
+        this->m_recovering = false;
+
+    } else if ((newState == ImuState::RUNNING) && this->m_recovering) {
+        this->log_ACTIVITY_HI_SensorRecovered();
+    }
 }
 
 // did this in the simulator too but now from the other side
@@ -153,6 +168,15 @@ void ImuManager::recordRead(Drv::I2cStatus status) {
 
     } else if (this->m_recentFailures.count() > MAX_FAILED_IN_WINDOW) {
         this->enterFault(FaultReason::TOO_MANY_FAILED);
+    }
+}
+
+void ImuManager::retrySetup() {
+    this->m_ticksInFault++;
+
+    if (this->m_ticksInFault >= RETRY_TICKS) {
+        this->changeState(ImuState::SETUP);
+        this->setUpSensor();
     }
 }
 

@@ -54,6 +54,9 @@ class ImuManagerTester final : public ImuManagerGTestBase {
     void testTooManyFailedReads();      // make sure the 11th failure in the last 50 reads goes to FAULT
     void testOldFailuresForgotten();    // make sure failures older than the last 50 reads are not counted
     void testRestartClearsFailures();   // make sure STOP then START clears both failure counts
+    void testRetriesEverySecond();      // make sure FAULT retries the setup every 10 ticks, not earlier or later
+    void testRecoversFromFault();       // make sure a repaired sensor is woken and goes back to RUNNING by itself
+    void testStopEndsRetries();         // make sure STOP during a FAULT ends the retries
 
   private:
     // ----------------------------------------------------------------------
@@ -68,6 +71,8 @@ class ImuManagerTester final : public ImuManagerGTestBase {
 
     void tick();
     void readOnce(bool failed);
+    void ticks(U32 count);  // tick several times
+    void breakSensor();     // start, then fail reads until FAULT
     void start();
 
     U8 m_registers[128] = {};

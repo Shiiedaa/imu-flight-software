@@ -57,10 +57,33 @@ void ImuManagerTester::tick() {
     this->component.doDispatch();
 }
 
+void ImuManagerTester::ticks(U32 count) {
+    for (U32 i = 0; i < count; i++) {
+        this->tick();
+    }
+}
+
+// tick several times
 void ImuManagerTester::start() {
     this->sendCmd_START(0, 0);
     this->component.doDispatch();
     this->tick();
+}
+
+// set a reading to failed (true or false), this once and set it back to false (meaning didnt fail)
+void ImuManagerTester::readOnce(bool failed) {
+    this->m_failReads = failed;
+    this->tick();
+    this->m_failReads = false;
+}
+
+// make 5 bad reads on purpose to break the sensor
+void ImuManagerTester::breakSensor() {
+    this->start();
+    this->m_failReads = true;
+    this->ticks(5);
+    ASSERT_EVENTS_StateChanged(2, ImuState::FAULT);
+    this->clearHistory();
 }
 
 void ImuManagerTester::testStartAndMeasure() {
@@ -153,13 +176,6 @@ void ImuManagerTester::testFailedReadKeepsOldData() {
 
     ASSERT_TLM_Rotation_SIZE(1);
     ASSERT_TLM_Acceleration_SIZE(1);
-}
-
-// set a reading to failed (true or false), this once and set it back to false (meaning didnt fail)
-void ImuManagerTester::readOnce(bool failed) {
-    this->m_failReads = failed;
-    this->tick();
-    this->m_failReads = false;
 }
 
 void ImuManagerTester::testFiveFailedReads() {
@@ -261,6 +277,67 @@ void ImuManagerTester::testRestartClearsFailures() {
     }
 
     ASSERT_EVENTS_SensorFault_SIZE(0);
+}
+
+// break sensor and tick 9 times which is exactly one tick before the system retries, make sure that every 10 ticks
+// setupFailed triggers once
+void ImuManagerTester::testRetriesEverySecond() {
+    this->breakSensor();
+
+    this->ticks(9);
+    ASSERT_EVENTS_SetupFailed_SIZE(0);
+    this->tick();
+    ASSERT_EVENTS_SetupFailed_SIZE(1);
+
+    this->ticks(9);
+    ASSERT_EVENTS_SetupFailed_SIZE(1);
+    this->tick();
+    ASSERT_EVENTS_SetupFailed_SIZE(2);
+
+    ASSERT_EVENTS_SensorRecovered_SIZE(0);
+}
+
+void ImuManagerTester::testRecoversFromFault() {
+    this->start();
+    ASSERT_EVENTS_SensorRecovered_SIZE(0);  // a normal start isn't a recovery so there shouldnt be a recovery event
+
+    this->sendCmd_STOP(0, 0);
+    this->component.doDispatch();
+
+    this->clearHistory();
+    this->breakSensor();
+
+    // Simulate power loss putting the chip back into sleep mode (bit 6 = 0x40)
+    this->m_registers[0x6B] = 0x40;
+
+    // Repair the bus/sensor so I2C transfers succeed again
+    this->m_failReads = false;
+    this->ticks(10);
+
+    ASSERT_EVENTS_StateChanged_SIZE(2);  // after we repair the sensor we should see 2 state changes : SETUP and RUNNING
+    ASSERT_EVENTS_StateChanged(0, ImuState::SETUP);
+    ASSERT_EVENTS_StateChanged(1, ImuState::RUNNING);
+    ASSERT_EVENTS_SensorRecovered_SIZE(1);
+
+    ASSERT_EQ(this->m_registers[0x6B], 0x00);
+    this->ticks(1);
+    ASSERT_TLM_Rotation_SIZE(1);
+}
+
+void ImuManagerTester::testStopEndsRetries() {
+    this->breakSensor();
+    this->sendCmd_STOP(0, 0);
+    this->component.doDispatch();
+
+    this->ticks(20);
+    ASSERT_EVENTS_StateChanged_SIZE(1);  // after STOP it should change once and be OFF
+    ASSERT_EVENTS_StateChanged(0, ImuState::OFF);
+
+    this->m_failReads = false;
+    this->start();
+
+    ASSERT_EVENTS_StateChanged(2, ImuState::RUNNING);
+    ASSERT_EVENTS_SensorRecovered_SIZE(0);
 }
 
 }  // namespace ImuFlight

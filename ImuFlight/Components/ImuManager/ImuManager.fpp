@@ -51,6 +51,10 @@ module ImuFlight {
             severity warning high \
             format "IMU sensor fault: {}"
 
+        event SensorRecovered \
+            severity activity high \
+            format "IMU sensor recovered from a fault"
+
         telemetry CurrentState: ImuState
 
         telemetry Rotation: Vector3

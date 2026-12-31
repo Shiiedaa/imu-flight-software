@@ -61,6 +61,21 @@ TEST(OffNominal, RestartClearsFailures) {
     tester.testRestartClearsFailures();
 }
 
+TEST(OffNominal, RetriesEverySecond) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testRetriesEverySecond();
+}
+
+TEST(OffNominal, RecoversFromFault) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testRecoversFromFault();
+}
+
+TEST(OffNominal, StopEndsRetries) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testStopEndsRetries();
+}
+
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();

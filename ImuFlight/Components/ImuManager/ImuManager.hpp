@@ -56,6 +56,7 @@ class ImuManager final : public ImuManagerComponentBase {
     void recordRead(Drv::I2cStatus status);
     void enterFault(FaultReason::T reason);
     void clearFailures();
+    void retrySetup();
 
     Drv::I2cStatus writeRegister(U8 reg, U8 value);
     Drv::I2cStatus readRegisters(U8 startReg, U8* bytes, U32 count);
@@ -75,8 +76,12 @@ class ImuManager final : public ImuManagerComponentBase {
     static constexpr U32 READ_WINDOW = 50;
     static constexpr U32 MAX_FAILED_IN_WINDOW = 10;
     static constexpr U32 MAX_FAILED_IN_A_ROW = 5;
+    static constexpr U32 RETRY_TICKS = 10;  // 100ms * 10 ticks = 1 second between each retry tick
 
     U32 m_failedInARow = 0;
+    U32 m_ticksInFault = 0;
+    bool m_recovering = false;  // this lets us know if we are recovering or doing a normal start (both end in RUNNING
+                                // so we need to know where it started)
     std::bitset<READ_WINDOW> m_recentFailures;  // row of 50 bits to read the last 50 readings of the sensor
     ImuState::T m_state = ImuState::OFF;
 };
