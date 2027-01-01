@@ -53,6 +53,9 @@ class ImuSimulatorTester final : public ImuSimulatorGTestBase {
     void testFailureRateLimit();  // make sure the failure limit set cannot pass 100%
     void testFreeze();            // make sure a frozen chip does not update values
     void testRestore();           // make sure that restore clears the freeze, the failure rate and the wrong chip ID
+    void testRanges();            // make sure the range registers change the scale of the measurements
+
+    void writeRegister(U8 reg, U8 value);
 
   private:
     // ----------------------------------------------------------------------

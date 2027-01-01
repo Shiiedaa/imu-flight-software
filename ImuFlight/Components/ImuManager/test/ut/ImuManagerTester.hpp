@@ -63,8 +63,10 @@ class ImuManagerTester final : public ImuManagerGTestBase {
     void testMovedDuringCalibration();  // make sure a change of more than 5 deg/s restarts the calibration
     void testOffsetReusedAfterFault();  // make sure a fault does not cause a new calibration
     void testFaultDuringCalibration();  // make sure a fault during calibration starts it again from zero
+    void testRanges();                  // make sure SETUP writes both ranges and the conversion matches them
+    void testRangeChangeWaitsForSetup();  // make sure a new range is not used before the next SETUP
 
-    private:
+  private:
     // ----------------------------------------------------------------------
     // Helper functions
     // ----------------------------------------------------------------------

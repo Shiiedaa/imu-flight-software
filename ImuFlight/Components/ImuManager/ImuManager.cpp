@@ -93,6 +93,24 @@ Drv::I2cStatus ImuManager::readRegisters(U8 startReg, U8* bytes, U32 count) {
     return this->i2cWriteRead_out(0, DEVICE_ADDRESS, writeBuffer, readBuffer);
 }
 
+Drv::I2cStatus ImuManager::applyRanges() {
+    Fw::ParamValid valid;
+    const GyroRange gyroRange = this->paramGet_GYRO_RANGE(valid);
+    const AccelRange accelRange = this->paramGet_ACCEL_RANGE(valid);
+
+    Drv::I2cStatus status = this->writeRegister(GYRO_CONFIG_REG, static_cast<U8>(gyroRange.e << RANGE_SHIFT));
+    if (status == Drv::I2cStatus::I2C_OK) {
+        status = this->writeRegister(ACCEL_CONFIG_REG, static_cast<U8>(accelRange.e << RANGE_SHIFT));
+    }
+    if (status == Drv::I2cStatus::I2C_OK) {
+        this->m_countsPerDegS = COUNTS_PER_DEG_S / static_cast<F32>(1U << gyroRange.e);
+        this->m_countsPerG = COUNTS_PER_G / static_cast<F32>(1U << accelRange.e);
+        this->log_ACTIVITY_HI_RangesApplied(gyroRange, accelRange);
+    }
+
+    return status;
+}
+
 // SETUP STATE
 void ImuManager::setUpSensor() {
     U8 chipId = 0;
@@ -108,11 +126,17 @@ void ImuManager::setUpSensor() {
     if (status == Drv::I2cStatus::I2C_OK) {
         status = this->writeRegister(POWER_REG, WAKE_VALUE);
     }
+
+    if (status == Drv::I2cStatus::I2C_OK) {
+        status = this->applyRanges();
+    }
+
     if (status != Drv::I2cStatus::I2C_OK) {
         this->log_WARNING_HI_SetupFailed(status);
         this->changeState(ImuState::FAULT);
         return;
     }
+
     this->clearFailures();
     if (this->m_calibrated) {
         this->changeState(ImuState::RUNNING);
@@ -151,8 +175,8 @@ void ImuManager::readSensor() {
     }
 
     //
-    const Vector3 rotation = toVector(&bytes[GYRO_OFFSET], COUNTS_PER_DEG_S);
-    this->tlmWrite_Acceleration(toVector(&bytes[0], COUNTS_PER_G));
+    const Vector3 rotation = toVector(&bytes[GYRO_OFFSET], m_countsPerDegS);
+    this->tlmWrite_Acceleration(toVector(&bytes[0], m_countsPerG));
     this->tlmWrite_Rotation(subtract(rotation, this->m_gyroOffset));
 }
 
@@ -247,7 +271,7 @@ void ImuManager::calibrate() {
     if (!this->readSample(bytes)) {
         return;
     }
-    const Vector3 rotation = toVector(&bytes[GYRO_OFFSET], COUNTS_PER_DEG_S);
+    const Vector3 rotation = toVector(&bytes[GYRO_OFFSET], m_countsPerDegS);
 
     // if this is the first sample, save it in m_firstRotation
     if (this->m_calibrationCount == 0) {

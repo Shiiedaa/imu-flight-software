@@ -235,4 +235,30 @@ void ImuSimulatorTester::testRestore() {
     ASSERT_EQ(value, 0x68);
 }
 
+void ImuSimulatorTester::writeRegister(U8 reg, U8 value) {
+    U8 message[] = {reg, value};
+    Fw::Buffer buffer(message, sizeof(message));
+    ASSERT_EQ(this->invoke_to_write(0, 0x68, buffer), Drv::I2cStatus::I2C_OK);
+}
+
+void ImuSimulatorTester::testRanges() {
+    this->wakeChip();
+    this->sendCmd_SET_ROTATION(0, 0, 400.0F, 0.0F, 0.0F);
+    this->sendCmd_SET_ACCELERATION(0, 0, 3.0F, 0.0F, 0.0F);
+
+    I16 value = 0;
+    this->readWords(0x43, &value, 1);
+    ASSERT_EQ(value, 32767);
+    this->readWords(0x3B, &value, 1);
+    ASSERT_EQ(value, 32767);
+
+    this->writeRegister(0x1B, 0x08);
+    this->writeRegister(0x1C, 0x08);
+
+    this->readWords(0x43, &value, 1);
+    ASSERT_NEAR(value / 65.5F, 400.0F, 0.2F);
+    this->readWords(0x3B, &value, 1);
+    ASSERT_NEAR(value / 8192.0F, 3.0F, 0.002F);
+}
+
 }  // namespace ImuFlight

@@ -14,6 +14,20 @@ module ImuFlight {
         FROZEN
     }
 
+    enum GyroRange {
+        DEG_250
+        DEG_500
+        DEG_1000
+        DEG_2000
+    }
+
+    enum AccelRange {
+        G_2
+        G_4
+        G_8
+        G_16
+    }
+
     struct Vector3 {
         x: F32
         y: F32
@@ -64,6 +78,10 @@ module ImuFlight {
             severity activity high \
             format "Gyro offset: {.2f}, {.2f}, {.2f} deg/s"
 
+        event RangesApplied(gyro: GyroRange, accel: AccelRange) \
+            severity activity high \
+            format "IMU ranges applied: {}, {}"
+
         telemetry CurrentState: ImuState
 
         telemetry Rotation: Vector3
@@ -81,6 +99,10 @@ module ImuFlight {
         param get port prmGetOut
 
         param set port prmSetOut
+
+        param GYRO_RANGE: GyroRange default GyroRange.DEG_250
+
+        param ACCEL_RANGE: AccelRange default AccelRange.G_2
 
     }
 }

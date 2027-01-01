@@ -82,6 +82,7 @@ class ImuSimulator final : public ImuSimulatorComponentBase {
     void storeWord(U8 reg, I16 value);
     I16 toCounts(F32 value, F32 countsPerUnit);
     I32 nextNoise();
+    U32 readRange(U8 reg);
 
     static constexpr U8 ACCEL_START_REG = 0x3B;
     static constexpr U8 GYRO_START_REG = 0x43;
@@ -92,6 +93,10 @@ class ImuSimulator final : public ImuSimulatorComponentBase {
     static constexpr F32 COUNTS_PER_G = 16384.0F;
     static constexpr F32 COUNTS_PER_DEG_S = 131.0F;
     static constexpr I32 NOISE_COUNTS = 8;
+    static constexpr U8 GYRO_CONFIG_REG = 0x1B;
+    static constexpr U8 ACCEL_CONFIG_REG = 0x1C;
+    static constexpr U32 RANGE_SHIFT = 3;
+    static constexpr U32 RANGE_MASK = 0x03;
 
     F32 m_acceleration[AXIS_COUNT] = {0.0F, 0.0F, 1.0F};
     F32 m_rotation[AXIS_COUNT] = {0.0F, 0.0F, 0.0F};

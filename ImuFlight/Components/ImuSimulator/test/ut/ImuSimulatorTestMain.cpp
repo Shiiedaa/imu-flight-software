@@ -46,6 +46,11 @@ TEST(Nominal, Asleep) {
     tester.testAsleep();
 }
 
+TEST(Nominal, Ranges) {
+    ImuFlight::ImuSimulatorTester tester;
+    tester.testRanges();
+}
+
 TEST(OffNominal, FailureRate) {
     ImuFlight::ImuSimulatorTester tester;
     tester.testFailureRate();

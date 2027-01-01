@@ -64,6 +64,7 @@ class ImuManager final : public ImuManagerComponentBase {
 
     Drv::I2cStatus writeRegister(U8 reg, U8 value);
     Drv::I2cStatus readRegisters(U8 startReg, U8* bytes, U32 count);
+    Drv::I2cStatus applyRanges();
 
     static Vector3 toVector(const U8* bytes, F32 countsPerUnit);
     static Vector3 add(const Vector3& a, const Vector3& b);
@@ -88,12 +89,17 @@ class ImuManager final : public ImuManagerComponentBase {
     static constexpr U32 MAX_IDENTICAL_SAMPLES = 20;
     static constexpr U32 CALIBRATION_SAMPLES = 50;
     static constexpr F32 MAX_CALIBRATION_CHANGE = 5.0F;
+    static constexpr U8 GYRO_CONFIG_REG = 0x1B;
+    static constexpr U8 ACCEL_CONFIG_REG = 0x1C;
+    static constexpr U32 RANGE_SHIFT = 3;
 
     U32 m_failedInARow = 0;
     U32 m_ticksInFault = 0;
     U32 m_identicalSamples = 0;
     U32 m_calibrationCount = 0;
     U8 m_lastSample[MEASUREMENT_SIZE] = {};
+    F32 m_countsPerDegS = COUNTS_PER_DEG_S;
+    F32 m_countsPerG = COUNTS_PER_G;
     bool m_recovering = false;  // this lets us know if we are recovering or doing a normal start (both end in RUNNING
                                 // so we need to know where it started)
     bool m_calibrated = false;

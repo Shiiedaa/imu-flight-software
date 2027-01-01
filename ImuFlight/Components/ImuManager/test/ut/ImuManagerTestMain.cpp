@@ -26,6 +26,16 @@ TEST(Nominal, calibration) {
     tester.testCalibration();
 }
 
+TEST(Nominal, Ranges) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testRanges();
+}
+
+TEST(Nominal, RangeChangeWaitsForSetup) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testRangeChangeWaitsForSetup();
+}
+
 TEST(OffNominal, WrongChipId) {
     ImuFlight::ImuManagerTester tester;
     tester.testWrongChipId();

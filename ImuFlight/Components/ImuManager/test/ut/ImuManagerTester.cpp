@@ -471,4 +471,42 @@ void ImuManagerTester::testFaultDuringCalibration() {
     ASSERT_EVENTS_CalibrationDone(0, 1.0F, 0.0F, 0.0F);
 }
 
+void ImuManagerTester::testRanges() {
+    this->paramSet_GYRO_RANGE(GyroRange::DEG_500, Fw::ParamValid::VALID);
+    this->paramSet_ACCEL_RANGE(AccelRange::G_8, Fw::ParamValid::VALID);
+    this->component.loadParameters();
+
+    this->start();
+    ASSERT_EQ(this->m_registers[0x1B], 0x08);
+    ASSERT_EQ(this->m_registers[0x1C], 0x10);
+    ASSERT_EVENTS_RangesApplied(0, GyroRange::DEG_500, AccelRange::G_8);
+
+    this->ticks(50);
+    this->setRotationX(655);
+    this->m_registers[0x3F] = 0x10;
+    this->tick();
+    ASSERT_TLM_Rotation(0, Vector3(10.0F, 0.0F, 0.0F));
+    ASSERT_TLM_Acceleration(0, Vector3(0.0F, 0.0F, 1.0F));
+}
+
+void ImuManagerTester::testRangeChangeWaitsForSetup() {
+    this->startRunning();
+    this->setRotationX(1310);
+
+    this->paramSet_GYRO_RANGE(GyroRange::DEG_500, Fw::ParamValid::VALID);
+    this->paramSend_GYRO_RANGE(0, 0);
+
+    this->tick();
+    ASSERT_EQ(this->m_registers[0x1B], 0x00);
+    ASSERT_TLM_Rotation(0, Vector3(10.0F, 0.0F, 0.0F));
+
+    this->sendCmd_STOP(0, 0);
+    this->component.doDispatch();
+    this->start();
+    this->tick();
+
+    ASSERT_EQ(this->m_registers[0x1B], 0x08);
+    ASSERT_TLM_Rotation(1, Vector3(20.0F, 0.0F, 0.0F));
+}
+
 }  // namespace ImuFlight

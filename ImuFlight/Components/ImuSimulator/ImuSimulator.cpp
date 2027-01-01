@@ -163,10 +163,17 @@ void ImuSimulator::updateMeasurements() {
                            0)) {  // a frozen sensor and a sleeping sensor should stop updating
         return;
     }
+
+    // Divide base accel counts/g by 2^range (1, 2, 4, 8) for the selected full-scale range.
+    const F32 countsPerG = COUNTS_PER_G / static_cast<F32>(1U << this->readRange(ACCEL_CONFIG_REG));
+
+    // Divide base gyro counts/(deg/s) by 2^range (1, 2, 4, 8) for the selected full-scale range.
+    const F32 countsPerDegS = COUNTS_PER_DEG_S / static_cast<F32>(1U << this->readRange(GYRO_CONFIG_REG));
+
     for (U32 axis = 0; axis < AXIS_COUNT; axis++) {
         const U8 offset = static_cast<U8>(axis * 2);
-        this->storeWord(ACCEL_START_REG + offset, this->toCounts(this->m_acceleration[axis], COUNTS_PER_G));
-        this->storeWord(GYRO_START_REG + offset, this->toCounts(this->m_rotation[axis], COUNTS_PER_DEG_S));
+        this->storeWord(ACCEL_START_REG + offset, this->toCounts(this->m_acceleration[axis], countsPerG));
+        this->storeWord(GYRO_START_REG + offset, this->toCounts(this->m_rotation[axis], countsPerDegS));
     }
 }
 
@@ -196,6 +203,10 @@ bool ImuSimulator::shouldFailRead() {
     }
 
     return true;
+}
+
+U32 ImuSimulator::readRange(U8 reg) {
+    return (this->m_registers[reg] >> RANGE_SHIFT) & RANGE_MASK;
 }
 
 }  // namespace ImuFlight
