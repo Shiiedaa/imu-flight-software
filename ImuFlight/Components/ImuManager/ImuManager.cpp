@@ -5,6 +5,7 @@
 // ======================================================================
 
 #include "ImuFlight/Components/ImuManager/ImuManager.hpp"
+#include <cmath>
 #include <cstring>
 
 namespace ImuFlight {
@@ -25,6 +26,10 @@ void ImuManager::run_handler(FwIndexType portNum, U32 context) {
     switch (this->m_state) {
         case ImuState::SETUP:
             setUpSensor();
+            break;
+
+        case ImuState::CALIBRATING:
+            calibrate();
             break;
 
         case ImuState::RUNNING:
@@ -109,28 +114,46 @@ void ImuManager::setUpSensor() {
         return;
     }
     this->clearFailures();
-    this->changeState(ImuState::RUNNING);
+    if (this->m_calibrated) {
+        this->changeState(ImuState::RUNNING);
+    } else {
+        this->startCalibration();
+        this->changeState(ImuState::CALIBRATING);
+    }
+}
+
+bool ImuManager::readSample(U8* bytes) {
+    const Drv::I2cStatus status = this->readRegisters(MEASUREMENT_START_REG, bytes, MEASUREMENT_SIZE);
+    this->recordRead(status);
+
+    if (status != Drv::I2cStatus::I2C_OK) {
+        return false;
+    }
+
+    if (this->isFrozen(bytes)) {
+        this->enterFault(FaultReason::FROZEN);
+        return false;
+    }
+    return true;
 }
 
 // RUNNING STATE
 void ImuManager::readSensor() {
     U8 bytes[MEASUREMENT_SIZE] = {};
-    // If status is OK, convert raw bytes and write acceleration and rotation telemetry (no-op on error)
-    const Drv::I2cStatus status = this->readRegisters(MEASUREMENT_START_REG, bytes, MEASUREMENT_SIZE);
-    this->recordRead(status);
-    if (status != Drv::I2cStatus::I2C_OK) {
+    // dont read
+    if (!this->readSample(bytes)) {
         return;
     }
-    if (this->isFrozen(bytes)) {
-        this->enterFault(FaultReason::FROZEN);
-        return;
-    }
+    // recover sensor
     if (this->m_recovering) {
         this->m_recovering = false;
         this->log_ACTIVITY_HI_SensorRecovered();
     }
+
+    //
+    const Vector3 rotation = toVector(&bytes[GYRO_OFFSET], COUNTS_PER_DEG_S);
     this->tlmWrite_Acceleration(toVector(&bytes[0], COUNTS_PER_G));
-    this->tlmWrite_Rotation(toVector(&bytes[GYRO_OFFSET], COUNTS_PER_DEG_S));
+    this->tlmWrite_Rotation(subtract(rotation, this->m_gyroOffset));
 }
 
 // convert 6 raw bytes in memory into 3 axis vector3 of floats
@@ -197,6 +220,59 @@ bool ImuManager::isFrozen(const U8* samples) {
     }
 
     return this->m_identicalSamples >= MAX_IDENTICAL_SAMPLES;
+}
+
+// add the average 2 vectors
+Vector3 ImuManager::add(const Vector3& a, const Vector3& b) {
+    return Vector3(a.get_x() + b.get_x(), a.get_y() + b.get_y(), a.get_z() + b.get_z());
+}
+
+// ssubtract subtracts 2 vectors
+Vector3 ImuManager::subtract(const Vector3& a, const Vector3& b) {
+    return Vector3(a.get_x() - b.get_x(), a.get_y() - b.get_y(), a.get_z() - b.get_z());
+}
+
+bool ImuManager::isLarge(const Vector3& change) {
+    return (std::fabs(change.get_x()) > MAX_CALIBRATION_CHANGE) ||
+           (std::fabs(change.get_y()) > MAX_CALIBRATION_CHANGE) || (std::fabs(change.get_z()) > MAX_CALIBRATION_CHANGE);
+}
+
+void ImuManager::startCalibration() {
+    this->m_calibrationCount = 0;
+    this->m_rotationSum = Vector3(0.0F, 0.0F, 0.0F);
+}
+
+void ImuManager::calibrate() {
+    U8 bytes[MEASUREMENT_SIZE] = {};
+    if (!this->readSample(bytes)) {
+        return;
+    }
+    const Vector3 rotation = toVector(&bytes[GYRO_OFFSET], COUNTS_PER_DEG_S);
+
+    // if this is the first sample, save it in m_firstRotation
+    if (this->m_calibrationCount == 0) {
+        this->m_firstRotation = rotation;
+    }
+
+    // if the difference between rotation and firstRotation is large, restart calibration
+    if (isLarge(subtract(rotation, this->m_firstRotation))) {
+        this->log_WARNING_LO_CalibrationRestarted();
+        this->startCalibration();
+        return;
+    }
+
+    this->m_rotationSum = add(this->m_rotationSum, rotation);
+    this->m_calibrationCount++;
+
+    if (this->m_calibrationCount >= CALIBRATION_SAMPLES) {
+        const F32 count = static_cast<F32>(CALIBRATION_SAMPLES);
+        this->m_gyroOffset = Vector3(this->m_rotationSum.get_x() / count, this->m_rotationSum.get_y() / count,
+                                     this->m_rotationSum.get_z() / count);
+        this->m_calibrated = true;
+        this->log_ACTIVITY_HI_CalibrationDone(this->m_gyroOffset.get_x(), this->m_gyroOffset.get_y(),
+                                              this->m_gyroOffset.get_z());
+        this->changeState(ImuState::RUNNING);
+    }
 }
 
 }  // namespace ImuFlight

@@ -21,6 +21,11 @@ TEST(Nominal, commandAlwaysAnswer) {
     tester.testCommandsAlwaysAnswer();
 }
 
+TEST(Nominal, calibration) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testCalibration();
+}
+
 TEST(OffNominal, WrongChipId) {
     ImuFlight::ImuManagerTester tester;
     tester.testWrongChipId();
@@ -84,6 +89,21 @@ TEST(OffNominal, FrozenSensor) {
 TEST(OffNominal, StillFrozenAfterRetry) {
     ImuFlight::ImuManagerTester tester;
     tester.testStillFrozenAfterRetry();
+}
+
+TEST(OffNominal, MovedDuringCalibration) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testMovedDuringCalibration();
+}
+
+TEST(OffNominal, OffsetReusedAfterFault) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testOffsetReusedAfterFault();
+}
+
+TEST(OffNominal, FaultDuringCalibration) {
+    ImuFlight::ImuManagerTester tester;
+    tester.testFaultDuringCalibration();
 }
 
 int main(int argc, char** argv) {

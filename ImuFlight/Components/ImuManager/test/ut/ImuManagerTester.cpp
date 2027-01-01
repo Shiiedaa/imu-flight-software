@@ -82,37 +82,53 @@ void ImuManagerTester::readOnce(bool failed) {
 
 // make 5 bad reads on purpose to break the sensor
 void ImuManagerTester::breakSensor() {
-    this->start();
+    this->startRunning();
     this->m_failReads = true;
     this->ticks(5);
-    ASSERT_EVENTS_StateChanged(2, ImuState::FAULT);
+    ASSERT_EVENTS_StateChanged(0, ImuState::FAULT);
     this->clearHistory();
 }
 
-void ImuManagerTester::testStartAndMeasure() {
-    // preload fake sensor bytes
-    this->m_registers[0x3F] = 0x40;
-    this->m_registers[0x43] = 0x05;
-    this->m_registers[0x44] = 0x1E;
+void ImuManagerTester::startRunning() {
+    this->start();
+    this->ticks(50);
+    ASSERT_EVENTS_StateChanged(2, ImuState::RUNNING);
+    this->clearHistory();
+}
 
+void ImuManagerTester::setRotationX(I16 counts) {
+    this->m_registers[0x43] = static_cast<U8>(static_cast<U16>(counts) >> 8);
+    this->m_registers[0x44] = static_cast<U8>(counts & 0xFF);
+}
+
+// ----------------------------TESTS------------------------------------------
+
+void ImuManagerTester::testStartAndMeasure() {
     // tick once and confirm we are in OFF state
     this->tick();
     ASSERT_TLM_CurrentState(0, ImuState::OFF);
     ASSERT_TLM_Rotation_SIZE(0);  // confirm 0 measurements are read or published before startup
 
-    // start and check that two stateChanged fired twice (SETUP AND RUNNING).
+    // start and check that two stateChanged fired twice (SETUP AND CALIBRATING).
     // check ASS_EQ to prove that setupSensor() wrote 0 to POWER_REG
     this->start();
     ASSERT_EVENTS_StateChanged_SIZE(2);
     ASSERT_EVENTS_StateChanged(0, ImuState::SETUP);
-    ASSERT_EVENTS_StateChanged(1, ImuState::RUNNING);
+    ASSERT_EVENTS_StateChanged(1, ImuState::CALIBRATING);
     ASSERT_EQ(this->m_registers[0x6B], 0x00);
 
+    this->ticks(50);
+    ASSERT_EVENTS_StateChanged(2, ImuState::RUNNING);
+    ASSERT_TLM_Rotation_SIZE(0);
+
     // tick once while RUNNING, confirm that rotation and acceleration telemetry was written once with vector3
+    this->m_registers[0x3F] = 0x40;
+    this->setRotationX(1310);
     this->tick();
     ASSERT_TLM_Rotation_SIZE(1);
     ASSERT_TLM_Rotation(0, Vector3(10.0F, 0.0F, 0.0F));
     ASSERT_TLM_Acceleration(0, Vector3(0.0F, 0.0F, 1.0F));
+    ASSERT_EVENTS_SensorRecovered_SIZE(0);
 }
 
 // give the wrong chip and start. check that wrongChipId event fires once and the stateChanged event fires as well to go
@@ -152,7 +168,7 @@ void ImuManagerTester::testCommandsAlwaysAnswer() {
     ASSERT_CMD_RESPONSE_SIZE(3);
 
     ASSERT_EVENTS_StateChanged_SIZE(
-        2);  // check that state changed only twice (setup and running) so the second start did nothing
+        2);  // check that state changed only twice (setup and calibrating) so the second start did nothing
 }
 
 // manually turn on fail reads and check that there is a setupFailure as well as the state is now in FAULT
@@ -168,7 +184,7 @@ void ImuManagerTester::testSetupReadFails() {
 // start and tick once and check that rotation size should be 1, throw a fail read and tick again. rotation and
 // acceleeration should both still be 1
 void ImuManagerTester::testFailedReadKeepsOldData() {
-    this->start();
+    this->startRunning();
     this->tick();
 
     ASSERT_TLM_Rotation_SIZE(1);
@@ -301,13 +317,6 @@ void ImuManagerTester::testRetriesEverySecond() {
 }
 
 void ImuManagerTester::testRecoversFromFault() {
-    this->start();
-    ASSERT_EVENTS_SensorRecovered_SIZE(0);  // a normal start isn't a recovery so there shouldnt be a recovery event
-
-    this->sendCmd_STOP(0, 0);
-    this->component.doDispatch();
-
-    this->clearHistory();
     this->breakSensor();
 
     // Simulate power loss putting the chip back into sleep mode (bit 6 = 0x40)
@@ -362,7 +371,7 @@ void ImuManagerTester::testFrozenSensor() {
 }
 
 void ImuManagerTester::testStillFrozenAfterRetry() {
-    this->start();
+    this->startRunning();
     this->ticks(1);
 
     this->m_frozen = true;
@@ -384,6 +393,82 @@ void ImuManagerTester::testStillFrozenAfterRetry() {
     this->ticks(1);
     ASSERT_EVENTS_SensorRecovered_SIZE(1);  // make sure recovered is sent only once, not with every sample
     ASSERT_TLM_Rotation_SIZE(2);
+}
+
+void ImuManagerTester::testCalibration() {
+    this->setRotationX(786);
+    this->start();
+    this->ticks(25);
+    this->setRotationX(1048);
+    this->ticks(24);
+    ASSERT_EVENTS_CalibrationDone_SIZE(0);
+
+    this->tick();
+    ASSERT_EVENTS_CalibrationDone_SIZE(1);
+    ASSERT_EVENTS_CalibrationDone(0, 7.0F, 0.0F, 0.0F);
+
+    this->setRotationX(2227);
+    this->tick();
+    ASSERT_TLM_Rotation(0, Vector3(10.0F, 0.0F, 0.0F));
+}
+
+void ImuManagerTester::testMovedDuringCalibration() {
+    this->start();
+    this->ticks(30);
+    this->setRotationX(655);
+    this->tick();
+    ASSERT_EVENTS_CalibrationRestarted_SIZE(0);
+
+    this->setRotationX(656);
+    this->tick();
+    ASSERT_EVENTS_CalibrationRestarted_SIZE(1);
+
+    this->setRotationX(131);
+    this->ticks(49);
+    ASSERT_EVENTS_CalibrationDone_SIZE(0);
+    this->tick();
+    ASSERT_EVENTS_CalibrationDone(0, 1.0F, 0.0F, 0.0F);
+}
+
+void ImuManagerTester::testOffsetReusedAfterFault() {
+    this->setRotationX(131);
+    this->startRunning();
+
+    this->m_failReads = true;
+    this->ticks(5);
+
+    this->m_failReads = false;
+    this->clearHistory();
+
+    this->setRotationX(1441);
+    this->ticks(11);
+
+    ASSERT_EVENTS_StateChanged_SIZE(2);
+    ASSERT_EVENTS_StateChanged(1, ImuState::RUNNING);
+    ASSERT_EVENTS_CalibrationDone_SIZE(0);
+    ASSERT_TLM_Rotation(0, Vector3(10.0F, 0.0F, 0.0F));
+}
+
+void ImuManagerTester::testFaultDuringCalibration() {
+    this->setRotationX(393);
+    this->start();
+    this->ticks(30);
+
+    this->m_failReads = true;
+    this->ticks(5);
+    ASSERT_EVENTS_ReadFailed_SIZE(5);
+    ASSERT_EVENTS_StateChanged(2, ImuState::FAULT);
+
+    this->m_failReads = false;
+    this->setRotationX(131);
+    this->ticks(10);
+    ASSERT_EVENTS_StateChanged(4, ImuState::CALIBRATING);
+
+    this->ticks(49);
+    ASSERT_EVENTS_CalibrationDone_SIZE(0);
+    this->ticks(1);
+    ASSERT_EVENTS_CalibrationDone_SIZE(1);
+    ASSERT_EVENTS_CalibrationDone(0, 1.0F, 0.0F, 0.0F);
 }
 
 }  // namespace ImuFlight

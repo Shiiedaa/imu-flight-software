@@ -59,8 +59,12 @@ class ImuManagerTester final : public ImuManagerGTestBase {
     void testStopEndsRetries();         // make sure STOP during a FAULT ends the retries
     void testFrozenSensor();            // make sure 20 identical samples in a row go to FAULT
     void testStillFrozenAfterRetry();   // make sure a sensor that is still frozen is never reported as recovered
+    void testCalibration();             // make sure 50 samples are averaged and subtracted from the rotation
+    void testMovedDuringCalibration();  // make sure a change of more than 5 deg/s restarts the calibration
+    void testOffsetReusedAfterFault();  // make sure a fault does not cause a new calibration
+    void testFaultDuringCalibration();  // make sure a fault during calibration starts it again from zero
 
-  private:
+    private:
     // ----------------------------------------------------------------------
     // Helper functions
     // ----------------------------------------------------------------------
@@ -76,6 +80,8 @@ class ImuManagerTester final : public ImuManagerGTestBase {
     void ticks(U32 count);  // tick several times
     void breakSensor();     // start, then fail reads until FAULT
     void start();
+    void startRunning();
+    void setRotationX(I16 counts);
 
     U8 m_registers[128] = {};
     bool m_failReads = false;

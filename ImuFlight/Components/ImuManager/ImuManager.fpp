@@ -56,6 +56,14 @@ module ImuFlight {
             severity activity high \
             format "IMU sensor recovered from a fault"
 
+        event CalibrationRestarted \
+            severity warning low \
+            format "IMU moved during calibration, starting again"
+
+        event CalibrationDone(x: F32, y: F32, z: F32) \
+            severity activity high \
+            format "Gyro offset: {.2f}, {.2f}, {.2f} deg/s"
+
         telemetry CurrentState: ImuState
 
         telemetry Rotation: Vector3
