@@ -34,6 +34,7 @@ module ImuFlight {
         instance cmdSeq
         instance imuManager
         instance imuSimulator
+        instance attitudeEstimator
 
         # ----------------------------------------------------------------------
         # Pattern graph specifiers
@@ -134,6 +135,7 @@ module ImuFlight {
         connections ImuDeployment {
             imuManager.i2cWrite     -> imuSimulator.write
             imuManager.i2cWriteRead -> imuSimulator.writeRead
+            imuManager.sampleOut    -> attitudeEstimator.sampleIn
         }
 
     }

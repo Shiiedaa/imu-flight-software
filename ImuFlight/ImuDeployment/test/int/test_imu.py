@@ -2,6 +2,7 @@ import pytest
 
 MANAGER = "ImuFlight.imuManager"
 SIMULATOR = "ImuFlight.imuSimulator"
+ESTIMATOR = "ImuFlight.attitudeEstimator"
 
 
 def seconds_between(first, second):
@@ -21,6 +22,7 @@ def api(fprime_test_api):
     fprime_test_api.send_and_assert_command(f"{MANAGER}.STOP")
     fprime_test_api.send_and_assert_command(f"{SIMULATOR}.RESTORE")
     fprime_test_api.send_and_assert_command(f"{SIMULATOR}.SET_ROTATION", [0, 0, 0])
+    fprime_test_api.send_and_assert_command(f"{SIMULATOR}.SET_ACCELERATION", [0, 0, 1])
     fprime_test_api.send_and_assert_command(f"{MANAGER}.GYRO_RANGE_PRM_SET", ["DEG_250"])
     fprime_test_api.send_and_assert_event(
         f"{MANAGER}.START", events=state(fprime_test_api, "RUNNING"), timeout=10
@@ -100,4 +102,13 @@ def test_detects_flaky_sensor(api):
     elapsed = seconds_between(broken, faulted)
     print(f"RESULT flaky detection time: {elapsed:.3f} s")
     assert elapsed < 5
+
+
+def test_estimates_roll(api):
+    api.send_and_assert_command(f"{MANAGER}.STOP")
+    api.send_and_assert_command(f"{SIMULATOR}.SET_ACCELERATION", [0, 0.5, 0.866])
+    api.send_and_assert_event(f"{MANAGER}.START", events=state(api, "RUNNING"), timeout=5)
+    api.clear_histories()
+    samples = api.assert_telemetry_sequence([f"{ESTIMATOR}.Roll"] * 2, timeout=5)
+    assert float(samples[1].get_val()) == pytest.approx(30, abs=1)    
    

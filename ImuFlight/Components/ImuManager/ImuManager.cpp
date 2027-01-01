@@ -164,20 +164,24 @@ bool ImuManager::readSample(U8* bytes) {
 // RUNNING STATE
 void ImuManager::readSensor() {
     U8 bytes[MEASUREMENT_SIZE] = {};
-    // dont read
     if (!this->readSample(bytes)) {
         return;
     }
-    // recover sensor
+
     if (this->m_recovering) {
         this->m_recovering = false;
         this->log_ACTIVITY_HI_SensorRecovered();
     }
 
-    //
-    const Vector3 rotation = toVector(&bytes[GYRO_OFFSET], m_countsPerDegS);
-    this->tlmWrite_Acceleration(toVector(&bytes[0], m_countsPerG));
-    this->tlmWrite_Rotation(subtract(rotation, this->m_gyroOffset));
+    const Vector3 rawRotation = toVector(&bytes[GYRO_OFFSET], this->m_countsPerDegS);
+    const Vector3 rotation = subtract(rawRotation, this->m_gyroOffset);
+    const Vector3 acceleration = toVector(&bytes[ACCEL_OFFSET], this->m_countsPerG);
+
+    this->tlmWrite_Acceleration(acceleration);
+    this->tlmWrite_Rotation(rotation);
+    if (this->isConnected_sampleOut_OutputPort(0)) {
+        this->sampleOut_out(0, rotation, acceleration);
+    }
 }
 
 // convert 6 raw bytes in memory into 3 axis vector3 of floats

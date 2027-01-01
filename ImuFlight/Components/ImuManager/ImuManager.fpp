@@ -34,6 +34,8 @@ module ImuFlight {
         z: F32
     }
 
+    port ImuSample(rotation: Vector3, acceleration: Vector3)
+
     active component ImuManager {
 
         async input port run: Svc.Sched drop
@@ -41,6 +43,8 @@ module ImuFlight {
         output port i2cWrite: Drv.I2c
 
         output port i2cWriteRead: Drv.I2cWriteRead
+
+        output port sampleOut: ImuSample
 
         async command START
 

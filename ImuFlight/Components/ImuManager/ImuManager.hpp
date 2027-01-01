@@ -80,6 +80,7 @@ class ImuManager final : public ImuManagerComponentBase {
     static constexpr U8 MEASUREMENT_START_REG = 0x3B;
     static constexpr U32 MEASUREMENT_SIZE = 14;
     static constexpr U32 GYRO_OFFSET = 8;
+    static constexpr U32 ACCEL_OFFSET = 0;
     static constexpr F32 COUNTS_PER_G = 16384.0F;
     static constexpr F32 COUNTS_PER_DEG_S = 131.0F;
     static constexpr U32 READ_WINDOW = 50;

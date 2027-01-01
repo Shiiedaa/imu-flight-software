@@ -195,6 +195,7 @@ void ImuManagerTester::testFailedReadKeepsOldData() {
 
     ASSERT_TLM_Rotation_SIZE(1);
     ASSERT_TLM_Acceleration_SIZE(1);
+    ASSERT_from_sampleOut_SIZE(1);
 }
 
 void ImuManagerTester::testFiveFailedReads() {
@@ -410,6 +411,7 @@ void ImuManagerTester::testCalibration() {
     this->setRotationX(2227);
     this->tick();
     ASSERT_TLM_Rotation(0, Vector3(10.0F, 0.0F, 0.0F));
+    ASSERT_from_sampleOut(0, Vector3(10.0F, 0.0F, 0.0F), Vector3(0.0F, 0.0F, 0.0F));
 }
 
 void ImuManagerTester::testMovedDuringCalibration() {

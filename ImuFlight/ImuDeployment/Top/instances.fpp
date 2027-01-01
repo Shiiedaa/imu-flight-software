@@ -74,4 +74,6 @@ module ImuFlight {
 
     instance imuSimulator: ImuFlight.ImuSimulator base id 0x10015000
 
+    instance attitudeEstimator: ImuFlight.AttitudeEstimator base id 0x10016000
+
 }
